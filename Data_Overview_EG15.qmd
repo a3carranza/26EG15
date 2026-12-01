@@ -1,0 +1,425 @@
+---
+title: "Typing Task: Experiment 3"
+format: gfm
+
+---
+
+```{r, echo=FALSE}
+
+suppressWarnings(suppressMessages(
+  invisible(capture.output({
+    source("Scripts/Math_Answers.R", echo = FALSE)
+    source("Scripts/Math_TypeAnalysis.R", echo = FALSE)
+        source("Scripts/Cog_load.R", echo = FALSE)
+     source("Scripts/Error_Data.R", echo = FALSE)
+
+  }))
+))
+
+```
+
+```{r, setup-tables, echo=FALSE, message=FALSE, warning=FALSE}
+library(dplyr)
+library(broom)
+library(effectsize)
+library(knitr)
+
+options(scipen = 999)  # no scientific notation when printing numbers
+
+# APA-style p: no leading zero, "< .001" for tiny values
+fmt_p <- function(p) ifelse(p < .001, "< .001", sub("^0", "", sprintf("%.3f", p)))
+no_zero <- function(x, d = 2) sub("^(-?)0", "\\1", sprintf(paste0("%.", d, "f"), x))
+
+# effect, df, error df, F, p, partial eta squared
+aov_table <- function(fit) {
+  tab <- tidy(fit)
+  if (!"stratum" %in% names(tab)) tab$stratum <- "Within"
+
+  err <- tab %>%
+    filter(term == "Residuals") %>%
+    select(stratum, df_error = df)
+
+  es <- as.data.frame(effectsize::eta_squared(fit, partial = TRUE, verbose = FALSE))
+  es <- tibble(stratum = if ("Group" %in% names(es)) es$Group else "Within",
+               term = es$Parameter,
+               eta2p = es[[grep("^Eta2", names(es))[1]]])
+
+  tab %>%
+    filter(term != "Residuals") %>%
+    left_join(err, by = "stratum") %>%
+    left_join(es, by = c("stratum", "term")) %>%
+    transmute(term,
+              Effect = gsub(":", " × ", term),
+              df, df_error,
+              F = statistic, p = p.value, eta2p)
+}
+
+# Print the table (drops the raw term column)
+print_aov <- function(tab) {
+  tab %>%
+    mutate(p = fmt_p(p)) %>%
+    select(-term) %>%
+    kable(digits = 2, align = "lrrrrr",
+          col.names = c("Effect", "df", "df (error)", "F", "p", "Partial η²"))
+}
+
+# APA string for one row: F(df, df_error) = x, p = .xxx, ηp² = .xx
+apa_row <- function(r) {
+  p <- if (r$p < .001) "*p* < .001" else paste0("*p* = ", fmt_p(r$p))
+  sprintf("*F*(%g, %g) = %.2f, %s, η²~p~ = %s",
+          r$df, r$df_error, r$F, p, no_zero(r$eta2p))
+}
+
+# Inline APA string for one effect, e.g. `r apa_f(typing_tab, "math_difficulty")`
+# effect = the term name as R names it (use "A:B" for interactions)
+apa_f <- function(tab, effect) apa_row(tab[tab$term == effect, ][1, ])
+
+# One APA line per effect, as a bulleted list (use in a results='asis' chunk)
+apa_lines <- function(tab) {
+  lines <- vapply(seq_len(nrow(tab)), function(i) {
+    paste0("- **", tab$Effect[i], ":** ", apa_row(tab[i, ]))
+  }, character(1))
+  cat("\n", lines, "", sep = "\n")
+}
+
+score_tab <- aov_table(model_score)
+typing_tab <- aov_table(seq_model)
+cog_tab<- aov_table(cog_model)
+
+error_rate_tab    <- aov_table(erroraov)
+within_math_tab   <- aov_table(withinMath)
+between_math_tab  <- aov_table(betweenMath)
+
+# ---- Error data: across sections (rstatix::anova_test models) ----
+# get_anova_table() applies the sphericity correction automatically
+# (Greenhouse-Geisser when Mauchly's test is significant), so df can be decimals.
+# Effect size from anova_test is generalized eta squared (ges).
+section_labels <- c("Continuous_Typing_base" = "Baseline",
+                    "Math_DualTask"          = "Math Blocks",
+                    "Continuous_Typing_post" = "Post")
+
+rstatix_table <- function(fit) {
+  tab <- get_anova_table(fit)
+  data.frame(Effect   = gsub("Experiment_Section", "Experiment Section", tab$Effect),
+             df       = as.numeric(tab$DFn),
+             df_error = as.numeric(tab$DFd),
+             F        = as.numeric(tab$F),
+             p        = as.numeric(tab$p),
+             pes      = as.numeric(tab$pes))
+}
+
+print_rstatix <- function(tab) {
+  tab %>%
+    mutate(p = fmt_p(p)) %>%
+    kable(digits = 2, align = "lrrrrr",
+          col.names = c("Effect", "df", "df (error)", "F", "p", "Partial η²"))
+}
+
+apa_rstatix <- function(tab) {
+  lines <- vapply(seq_len(nrow(tab)), function(i) {
+    r <- tab[i, ]
+    p <- if (r$p < .001) "*p* < .001" else paste0("*p* = ", fmt_p(r$p))
+    paste0("- **", r$Effect, ":** ",
+           sprintf("*F*(%s, %s) = %.2f, %s, η²~p~ = %s",
+                   format(round(r$df, 2)), format(round(r$df_error, 2)),
+                   r$F, p, no_zero(r$pes)))
+  }, character(1))
+  cat("\n", lines, "", sep = "\n")
+}
+
+# Holm-adjusted paired t-tests
+print_pairs <- function(pairs) {
+  pairs <- as_tibble(unclass(pairs))
+  pairs %>%
+    mutate(group1 = unname(section_labels[group1]),
+           group2 = unname(section_labels[group2]),
+           p.adj  = fmt_p(p.adj)) %>%
+    select(group1, group2, n1, statistic, df, p.adj, p.adj.signif) %>%
+    kable(digits = 2, align = "llrrrrc",
+          col.names = c("Group 1", "Group 2", "n", "t", "df", "p (Holm)", ""))
+}
+
+error_all_tab   <- rstatix_table(errorAll.aov)
+within_all_tab  <- rstatix_table(within.aov)
+between_all_tab <- rstatix_table(between.aov)
+time_tab <- rstatix_table(time.aov)
+```
+
+
+
+
+
+# Overview 
+This is the fourth iteration of the typing task experiment, following the pilot and Experiments 1 and 2. The design is the same as Experiment 2, but we now record individual keystroke data: the time of each keypress and whether it was an error. Previous versions only recorded the number of correct sequences completed in each block and the time (ms) to complete a sequence. With keystroke-level data, we hope to understand what changes in typing between the typing-only blocks and the dual-task blocks.
+
+
+## Demographics
+Collected: 94
+
+*Removed:* 47
+
+1 for corrupted data, 46 for non-compliance in math blocks.
+
+**Total Participants Analyzed:** 47
+
+```{r, echo=FALSE}
+
+demo<-read.csv("Data/Demographics.csv")
+
+mean_demo<-demo%>%
+  summarise(Mean = mean(age), n=n())
+
+Gender_demo<-demo%>%count(gender)
+
+```
+
+
+```{r, echo=FALSE}
+cat("Mean Age:", mean_demo$Mean, "\n")
+cat("Female:", Gender_demo$n[1], "\n")
+```
+
+## Math Problem Data
+
+### Anova results
+
+#### Block Score
+
+```{r, echo=FALSE}
+print_aov(score_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_lines(score_tab)
+```
+
+#### Block Score Graph
+```{r,Score_graph, echo=FALSE}
+score_graph
+```
+*Note.* Error Bars denote SE. Score is out of 20.
+
+
+## Typing Task Data
+
+### Anova for Typing Scores 
+
+```{r,echo=FALSE}
+print_aov(typing_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_lines(typing_tab)
+```
+
+#### Average number of sequences typed across conditions.
+
+```{r, Sequences_graph,echo=FALSE}
+math_graph
+```
+
+*Note.* Error Bars denote SE
+
+
+### Average number of sequences across time
+
+```{r, echo=FALSE}
+sph     <- time.aov$`Mauchly's Test for Sphericity`
+gg      <- time.aov$`Sphericity Corrections`
+
+fmt_p2 <- function(p) ifelse(p < .001, "< .001", paste("=", sub("^0", "", sprintf("%.3f", p))))
+```
+
+Mauchly's test indicated a violation of sphericity, *W* = `r sprintf("%.2f", sph$W)`,
+*p* `r fmt_p2(sph$p)`, so Greenhouse–Geisser corrected values are reported
+(ε = `r sub("^0", "", sprintf("%.2f", gg$GGe))`)
+
+```{r, echo=FALSE}
+print_rstatix(time_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_rstatix(time_tab)
+```
+
+
+```{r,Time_point_graph,echo=FALSE}
+time_point
+```
+
+*Note.* Error Bars denote SE
+
+
+```{r, echo=FALSE}
+time_pair %>%
+  select(group1, group2, statistic, df, p.adj, p.adj.signif) %>%
+  knitr::kable(digits = 3)
+```
+
+
+## Cognitive Load
+
+```{r,echo=FALSE}
+print_aov(cog_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_lines(cog_tab)
+```
+
+### Cognitive Load by Condition
+```{r, CogLoad_graph, echo=FALSE}
+load_graph
+```
+
+**Note.** Error Bars denote SE
+
+# Keystroke Errors and Timing
+
+Keystroke-level measures: **Error rate** is the proportion of **keystrokes** that were incorrect. **Within-sequence RT** is the time between okey presses inside a single correct sequence (key 1 → 2, key 2 → 3). **Between-sequence RT** is the time from the last key of one **correct** sequence to the first key of the next, counted only when the two correct sequences are back to back (*gaps containing an error are excluded*). The first key of each block is also excluded.
+
+## Math Blocks ONLY
+
+### Error Rate
+
+```{r, echo=FALSE}
+print_aov(error_rate_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_lines(error_rate_tab)
+```
+
+```{r, ErrorRate_math_graph, echo=FALSE}
+Error_rate_Graph
+```
+
+*Note.* Error Bars denote SE.
+
+### Within-Sequence Keypress RT
+
+```{r, echo=FALSE}
+print_aov(within_math_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_lines(within_math_tab)
+```
+
+```{r, WithinMath_graph, echo=FALSE}
+WithinMathGraph
+```
+
+*Note.* Error Bars denote SE.
+
+### Between-Sequence Keypress RT
+
+```{r, echo=FALSE}
+print_aov(between_math_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_lines(between_math_tab)
+```
+
+```{r, BetweenMath_graph, echo=FALSE}
+BetweenMathGraph
+```
+
+*Note.* Error Bars denote SE.
+
+### Across Experiment Sections (Baseline, Math Blocks, Post)
+
+One-way repeated-measures ANOVA. Sphericity corrections are applied when Mauchly's test is significant;eff size is partial eta squared. Pairwise comparisons are paired t-tests with Holm adjustment.
+
+#### Error Rate
+
+```{r, echo=FALSE}
+sph_error    <- errorAll.aov$`Mauchly's Test for Sphericity`
+gg_error     <- errorAll.aov$`Sphericity Corrections`
+```
+
+Mauchly's test indicated a violation of sphericity, *W* = `r sprintf("%.2f", sph_error$W)`,
+*p* `r fmt_p2(sph_error$p)`, so Greenhouse–Geisser corrected values are reported
+(ε = `r sub("^0", "", sprintf("%.2f", gg_error$GGe))`)
+
+```{r, echo=FALSE}
+print_rstatix(error_all_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_rstatix(error_all_tab)
+```
+
+```{r, echo=FALSE}
+print_pairs(error_pair)
+```
+
+
+
+```{r, ErrorTime_graph, echo=FALSE}
+ErrorTimeGraph
+```
+
+*Note.* Error Bars denote SE.
+
+#### Within-Sequence Keypress RT
+
+```{r, echo=FALSE}
+sph_within    <- within.aov$`Mauchly's Test for Sphericity`
+gg_within     <- within.aov$`Sphericity Corrections`
+```
+
+Mauchly's test indicated a violation of sphericity, *W* = `r sprintf("%.2f", sph_within$W)`,
+*p* `r fmt_p2(sph_within$p)`, so Greenhouse–Geisser corrected values are reported
+(ε = `r sub("^0", "", sprintf("%.2f", gg_within$GGe))`)
+
+```{r, echo=FALSE}
+print_rstatix(within_all_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_rstatix(within_all_tab)
+```
+
+```{r, echo=FALSE}
+print_pairs(within_pair)
+```
+
+
+
+```{r, WithinTime_graph, echo=FALSE}
+KeyWithinTimeGraph
+```
+
+*Note.* Error Bars denote SE.
+
+#### Between-Sequence Keypress RT
+
+```{r, echo=FALSE}
+sph_between   <- between.aov$`Mauchly's Test for Sphericity`
+gg_between    <- between.aov$`Sphericity Corrections`
+```
+
+Mauchly's test indicated a violation of sphericity, *W* = `r sprintf("%.2f", sph_between$W)`,
+*p* `r fmt_p2(sph_between$p)`, so Greenhouse–Geisser corrected values are reported
+(ε = `r sub("^0", "", sprintf("%.2f", gg_between$GGe))`)
+
+```{r, echo=FALSE}
+print_rstatix(between_all_tab)
+```
+
+```{r, echo=FALSE, results='asis'}
+apa_rstatix(between_all_tab)
+```
+
+```{r, echo=FALSE}
+print_pairs(between_pair)
+```
+
+
+```{r, BetweenTime_graph, echo=FALSE}
+KeyBetweenTimeGraph
+```
+
+*Note.* Error Bars denote SE.
