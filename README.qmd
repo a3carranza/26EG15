@@ -249,6 +249,8 @@ time_point
 *Note.* Error Bars denote SE
 
 
+**Pairwise t-tests were conducted across the 6 time-points, with p-values adjusted using the Holm–Bonferroni method to maintain a familywise error rate of .05**
+
 ```{r, echo=FALSE}
 time_pair %>%
   select(group1, group2, statistic, df, p.adj, p.adj.signif) %>%
@@ -327,11 +329,11 @@ BetweenMathGraph
 
 *Note.* Error Bars denote SE.
 
-### Across Experiment Sections (Baseline, Math Blocks, Post)
+## Across Experiment Sections (Baseline, Math Blocks, Post)
 
 One-way repeated-measures ANOVA. Sphericity corrections are applied when Mauchly's test is significant;eff size is partial eta squared. Pairwise comparisons are paired t-tests with Holm adjustment.
 
-#### Error Rate
+### Error Rate
 
 ```{r, echo=FALSE}
 sph_error    <- errorAll.aov$`Mauchly's Test for Sphericity`
@@ -362,7 +364,7 @@ ErrorTimeGraph
 
 *Note.* Error Bars denote SE.
 
-#### Within-Sequence Keypress RT
+### Within-Sequence Keypress RT
 
 ```{r, echo=FALSE}
 sph_within    <- within.aov$`Mauchly's Test for Sphericity`
@@ -393,7 +395,7 @@ KeyWithinTimeGraph
 
 *Note.* Error Bars denote SE.
 
-#### Between-Sequence Keypress RT
+### Between-Sequence Keypress RT
 
 ```{r, echo=FALSE}
 sph_between   <- between.aov$`Mauchly's Test for Sphericity`

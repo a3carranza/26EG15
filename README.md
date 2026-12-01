@@ -90,6 +90,10 @@ Mauchly’s test indicated a violation of sphericity, *W* = 0.14, *p* \<
 
 *Note.* Error Bars denote SE
 
+**Pairwise t-tests were conducted across the 6 time-points, with
+p-values adjusted using the Holm–Bonferroni method to maintain a
+familywise error rate of .05**
+
 | group1   | group2  | statistic |  df | p.adj | p.adj.signif |
 |:---------|:--------|----------:|----:|------:|:-------------|
 | Baseline | Block 1 |    10.273 |  46 | 0.000 | \*\*\*\*     |
@@ -198,13 +202,13 @@ excluded*). The first key of each block is also excluded.
 
 *Note.* Error Bars denote SE.
 
-### Across Experiment Sections (Baseline, Math Blocks, Post)
+## Across Experiment Sections (Baseline, Math Blocks, Post)
 
 One-way repeated-measures ANOVA. Sphericity corrections are applied when
 Mauchly’s test is significant;eff size is partial eta squared. Pairwise
 comparisons are paired t-tests with Holm adjustment.
 
-#### Error Rate
+### Error Rate
 
 Mauchly’s test indicated a violation of sphericity, *W* = 0.42, *p* \<
 .001, so Greenhouse–Geisser corrected values are reported (ε = .64)
@@ -226,7 +230,7 @@ Mauchly’s test indicated a violation of sphericity, *W* = 0.42, *p* \<
 
 *Note.* Error Bars denote SE.
 
-#### Within-Sequence Keypress RT
+### Within-Sequence Keypress RT
 
 Mauchly’s test indicated a violation of sphericity, *W* = 0.50, *p* \<
 .001, so Greenhouse–Geisser corrected values are reported (ε = .67)
@@ -248,7 +252,7 @@ Mauchly’s test indicated a violation of sphericity, *W* = 0.50, *p* \<
 
 *Note.* Error Bars denote SE.
 
-#### Between-Sequence Keypress RT
+### Between-Sequence Keypress RT
 
 Mauchly’s test indicated a violation of sphericity, *W* = 0.70, *p* \<
 .001, so Greenhouse–Geisser corrected values are reported (ε = .77)
